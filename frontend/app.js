@@ -101,7 +101,10 @@ async function loadCatalog() {
           <button type="button" class="btn btn-sm btn-warning" data-edit-id="${escapeHtml(livre.id)}">
             Modifier
           </button>
-        </td>
+            <button type="button" class="btn btn-sm btn-danger ms-1" data-delete-id="${escapeHtml(livre.id)}">
+              Supprimer
+            </button>
+          </td>
       </tr>
     `).join('');
   } catch (err) {
@@ -110,10 +113,44 @@ async function loadCatalog() {
   }
 }
 
-tbody.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-edit-id]');
-  if (!btn) return;
-  startEdit(btn.dataset.editId);
+tbody.addEventListener('click', async (e) => {
+  const editBtn = e.target.closest('[data-edit-id]');
+  if (editBtn) {
+    startEdit(editBtn.dataset.editId);
+    return;
+  }
+
+  const deleteBtn = e.target.closest('[data-delete-id]');
+  if (!deleteBtn) return;
+
+  const bookId = deleteBtn.dataset.deleteId;
+  if (!window.confirm(`Confirmer la suppression du livre #${bookId} ?`)) {
+    return;
+  }
+
+  hideAlert();
+  try {
+    const res = await fetch(`${API_URL}/${bookId}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      showAlert(data.message || 'Impossible de supprimer le livre.', 'danger');
+      return;
+    }
+
+    if (editingBookId !== null && Number(editingBookId) === Number(bookId)) {
+      resetFormMode();
+    }
+
+    showAlert('Livre supprimé avec succès.', 'success');
+    await loadCatalog();
+  } catch (err) {
+    showAlert(`Erreur réseau : ${err.message}`, 'danger');
+  }
 });
 
 form.addEventListener('submit', async (e) => {
