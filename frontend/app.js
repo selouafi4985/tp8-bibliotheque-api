@@ -3,6 +3,12 @@
 const alertBox = document.getElementById('alert-box');
 const tbody = document.getElementById('livres-tbody');
 const form = document.getElementById('livreForm');
+const formTitle = document.getElementById('form-title');
+const submitBtn = document.getElementById('submit-btn');
+const cancelBtn = document.getElementById('cancel-btn');
+
+let editingBookId = null;
+let catalogCache = [];
 
 function showAlert(message, type = 'success') {
   alertBox.textContent = message;
@@ -22,7 +28,45 @@ function escapeHtml(value) {
 
 function renderStatusRow(message, isError = false) {
   const cls = isError ? 'text-danger' : 'text-muted';
-  tbody.innerHTML = `<tr><td colspan="5" class="text-center ${cls}">${message}</td></tr>`;
+  tbody.innerHTML = `<tr><td colspan="6" class="text-center ${cls}">${message}</td></tr>`;
+}
+
+function startEdit(bookId) {
+  const livre = catalogCache.find((item) => Number(item.id) === Number(bookId));
+  if (!livre) {
+    showAlert('Livre introuvable dans le catalogue.', 'danger');
+    return;
+  }
+
+  hideAlert();
+  editingBookId = livre.id;
+
+  document.getElementById('titre').value = livre.titre ?? '';
+  document.getElementById('auteur').value = livre.auteur ?? '';
+  document.getElementById('prix').value = livre.prix ?? '';
+  document.getElementById('quantite').value = livre.quantite ?? '';
+
+  if (formTitle) formTitle.textContent = `Modifier le livre #${livre.id}`;
+  if (submitBtn) submitBtn.textContent = 'Enregistrer';
+  if (cancelBtn) cancelBtn.classList.remove('d-none');
+
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function resetFormMode() {
+  editingBookId = null;
+  form.reset();
+
+  if (formTitle) formTitle.textContent = 'Ajouter un livre';
+  if (submitBtn) submitBtn.textContent = 'Ajouter';
+  if (cancelBtn) cancelBtn.classList.add('d-none');
+}
+
+if (cancelBtn) {
+  cancelBtn.addEventListener('click', () => {
+    hideAlert();
+    resetFormMode();
+  });
 }
 
 async function loadCatalog() {
@@ -39,6 +83,7 @@ async function loadCatalog() {
 
     const payload = await res.json();
     const livres = Array.isArray(payload) ? payload : (payload.data ?? []);
+    catalogCache = livres;
 
     if (livres.length === 0) {
       renderStatusRow('Aucun livre trouvé.');
@@ -52,6 +97,11 @@ async function loadCatalog() {
         <td>${escapeHtml(livre.auteur)}</td>
         <td>${Number(livre.prix).toFixed(2)}</td>
         <td>${escapeHtml(livre.quantite)}</td>
+        <td>
+          <button type="button" class="btn btn-sm btn-warning" data-edit-id="${escapeHtml(livre.id)}">
+            Modifier
+          </button>
+        </td>
       </tr>
     `).join('');
   } catch (err) {
@@ -59,6 +109,12 @@ async function loadCatalog() {
     showAlert(`Erreur réseau ou API : ${err.message}`, 'danger');
   }
 }
+
+tbody.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-edit-id]');
+  if (!btn) return;
+  startEdit(btn.dataset.editId);
+});
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -71,9 +127,13 @@ form.addEventListener('submit', async (e) => {
     quantite: Number(document.getElementById('quantite').value),
   };
 
+  const isEditing = editingBookId !== null;
+  const url = isEditing ? `${API_URL}/${editingBookId}` : API_URL;
+  const method = isEditing ? 'PUT' : 'POST';
+
   try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
+    const res = await fetch(url, {
+      method,
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -81,7 +141,7 @@ form.addEventListener('submit', async (e) => {
       body: JSON.stringify(payload),
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       const msg = data.errors
@@ -91,8 +151,14 @@ form.addEventListener('submit', async (e) => {
       return;
     }
 
-    form.reset();
-    showAlert('Livre ajouté avec succès.', 'success');
+    if (isEditing) {
+      resetFormMode();
+      showAlert('Livre modifié avec succès.', 'success');
+    } else {
+      form.reset();
+      showAlert('Livre ajouté avec succès.', 'success');
+    }
+
     await loadCatalog();
   } catch (err) {
     showAlert(`Erreur réseau : ${err.message}`, 'danger');
