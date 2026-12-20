@@ -12,12 +12,14 @@ class UpdateLivreRequest extends FormRequest
     }
 
     public function rules(): array
-    {
+   {
+        $presenceRule = $this->isMethod('put') ? 'required' : 'sometimes';
+
         return [
-            'titre' => ['sometimes', 'required', 'string', 'max:255'],
-            'auteur' => ['sometimes', 'required', 'string', 'max:255'],
-            'prix' => ['sometimes', 'required', 'numeric', 'min:0'],
-            'quantite' => ['sometimes', 'integer', 'min:0'],
+           'titre'    => [$presenceRule, 'string', 'max:255'],
+           'auteur'   => [$presenceRule, 'string', 'max:150'],
+           'prix'     => [$presenceRule, 'numeric', 'min:0'],
+           'quantite' => [$presenceRule, 'integer', 'min:0'],
         ];
     }
 }
